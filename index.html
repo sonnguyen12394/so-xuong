@@ -6015,8 +6015,43 @@ function srSetLoai(l){
   if(n){const doi=r&&r.loai!==l;n.style.display=doi?'':'none';
     if(doi)n.innerHTML='🔁 Sẽ đổi khoản này từ <b>'+(r.loai==='thu'?'Thu ngoài':'Chi ngoài')+'</b> sang <b>'+(l==='thu'?'Thu ngoài':'Chi ngoài')+'</b> — bấm <b>Lưu thay đổi</b> để ghi.';}
   const c=el('sr_com'); if(c)c.style.display=(r&&r.loai==='chi'&&l==='chi')?'':'none';
+  const mc=el('sr_muc'); if(mc)mc.innerHTML=srMucChips(l);
   _sheetDirty=true;
 }
+/* ===== Mục nhanh cho sổ riêng thợ (Ăn sáng, Ăn trưa 35.000…) — dùng chung mọi thợ =====
+   Lưu chung DB.settings.mucCoDinh với loai 'sr_thu' | 'sr_chi'. Chạm chip → điền Ghi gì + Số tiền. */
+function srMucChips(l){const xs=dsMucCoDinh('sr_'+l);
+  return `<div class="chipset">`+xs.map(m=>`<div class="chip" onclick="srMucPick('${m.id}')">${escHtml(m.ten)}${m.soTien>0?` <span style="font-weight:600;opacity:.75">${fmtShort(m.soTien)}</span>`:''}</div>`).join('')+
+    `<div class="chip" style="border-style:dashed" onclick="srLuuMuc()">＋ Lưu mục đang nhập</div>`+
+    (xs.length?`<div class="chip" style="border-style:dashed" onclick="modalMucSoRieng()">✎ Sửa mục</div>`:'')+`</div>`;}
+function srMucPick(mid){const m=dsMucCoDinh().find(x=>x.id===mid);if(!m)return;
+  const d=el('sr_dg');if(d)d.value=m.ten;
+  const s=el('sr_tien');if(s&&m.soTien>0)s.value=m.soTien.toLocaleString('vi-VN');
+  _sheetDirty=true;
+  if(s&&!(m.soTien>0)){try{s.focus();s.select();}catch(e){}}}
+function srLuuMuc(){const ten=((el('sr_dg')||{}).value||'').trim();
+  if(!ten)return toast('Gõ “Ghi gì” (và số tiền nếu muốn) rồi bấm Lưu mục.',true);
+  const loai='sr_'+_srLoai,soTien=numVal('sr_tien');
+  const cu=dsMucCoDinh(loai).find(m=>m.ten.toLowerCase()===ten.toLowerCase());
+  if(cu){cu.soTien=soTien;Store.save();}else themMucCoDinh({loai,ten,soTien});
+  const mc=el('sr_muc');if(mc)mc.innerHTML=srMucChips(_srLoai);
+  toast(cu?'Đã cập nhật mục “'+ten+'”.':'Đã lưu mục “'+ten+'”.');}
+function modalMucSoRieng(){const loai='sr_'+_srLoai,xs=dsMucCoDinh(loai);
+  openSheet('Mục nhanh · '+(_srLoai==='thu'?'Thu ngoài':'Chi ngoài'),`
+    <div class="hint" style="margin-bottom:10px">Dùng chung cho mọi thợ. Sửa tên / số tiền rồi bấm <b>Lưu</b>. Để trống tên = xóa mục.</div>
+    <div id="msr_rows">${xs.map(m=>`<div class="msr_row" data-id="${m.id}" style="display:flex;gap:6px;margin-bottom:8px">
+      <input class="msr_ten" value="${escHtml(m.ten)}" placeholder="Tên mục" style="flex:1.4">
+      <input class="msr_tien sep" type="text" inputmode="numeric" value="${m.soTien>0?m.soTien.toLocaleString('vi-VN'):''}" placeholder="Số tiền" onfocus="this.select()" style="flex:1">
+      <button class="btn btn-ghost btn-sm" onclick="this.parentNode.querySelector('.msr_ten').value='';this.parentNode.style.opacity=.4">✕</button></div>`).join('')}</div>
+    <button class="btn btn-primary" style="width:100%" onclick="submitMucSoRieng()">Lưu</button>`);}
+function submitMucSoRieng(){const loai='sr_'+_srLoai;
+  const rows=[...document.querySelectorAll('#msr_rows .msr_row')];
+  const all=DB.settings.mucCoDinh||[];
+  rows.forEach(r=>{const m=all.find(x=>x.id===r.dataset.id);if(!m||m.loai!==loai)return;
+    const ten=r.querySelector('.msr_ten').value.trim();
+    m.ten=ten;m.soTien=+(r.querySelector('.msr_tien').value.replace(/[^\d]/g,''))||0;});
+  DB.settings.mucCoDinh=all.filter(m=>m.loai!==loai||m.ten);
+  Store.save();_sheetDirty=false;closeSheet();toast('Đã lưu mục nhanh.');}
 function modalSoRieng(thoId,id,defNgay){
   _srTho=thoId||null; _srId=id||null;
   const t=getTho(thoId);
@@ -6033,6 +6068,7 @@ function modalSoRieng(thoId,id,defNgay){
       <button id="sr_b_thu" class="btn ${_srLoai==='thu'?'btn-sage':'btn-ghost'} btn-sm" style="flex:1" onclick="srSetLoai('thu')">📥 Thu ngoài</button>
       <button id="sr_b_chi" class="btn ${_srLoai==='chi'?'btn-primary':'btn-ghost'} btn-sm" style="flex:1" onclick="srSetLoai('chi')">📤 Chi ngoài</button>
     </div>
+    <div class="field"><label>Chọn nhanh</label><div id="sr_muc">${srMucChips(_srLoai)}</div></div>
     <div class="field"><label>Số tiền</label><input type="text" inputmode="numeric" class="sep" id="sr_tien" autofocus value="${tien}" placeholder="0" onfocus="this.select()" style="font-size:17px"></div>
     <div class="field"><label>Ghi gì</label><input id="sr_dg" value="${escHtml(dg)}" placeholder="${_srLoai==='thu'?'VD: bán đồ, ai đó trả nợ…':'VD: cà phê, mua đồ, tiền chợ…'}"></div>
     <div class="field"><label>Ngày</label><input type="date" id="sr_ngay" value="${ngayStr}" max="${maxNgay}"${(!r&&defNgay)?' oninput="gbsSetNgay(this.value)" onchange="gbsSetNgay(this.value)"':''}></div>
@@ -6875,7 +6911,7 @@ function navBack(){
 }
 function navCloseAll(){_nav=[];_hardClose();}   /* đóng hết sheet, về màn nền (dùng sau khi ghi xong) */
 function _hardClose(){el('scrim').classList.remove('on');_nvBackTo=null;_sheetClose=null;}
-const _NAV_FRAMES=['modalDon','modalTaoDon','modalGiaoViec','modalNhanVe','modalChamGio','modalChiPhiDon','modalGiaoXe','modalTienDen','modalXinCham','modalChamVe','modalThao','modalGiaoTP','modalChuHang','modalThuChuHang','modalThuTien','modalSuaKhoan','modalNoXau','modalChiPhi','modalRutVon','modalBoVon','modalGhiBoSung','modalGhiTien','modalSoCong','modalChotLuong','modalSoCongTho','modalChotSo','modalThoChiTiet','modalThoThuong','modalNangSuatXep','modalNSChiTiet','modalThietLapThuong','modalThuongCT','modalKhoThuong','modalThemMauThuong','modalSuaMauThuong','modalThietLapMucTieu','modalMucTieuCT','modalTraThuongKy','modalLoTrinhThuong','modalTraLuong','modalUng','modalPhatSinhTho','modalSuaPhatSinh','modalSuaDonLS','modalSuaDon','modalOp','modalChonChuThu','modalCaiDat','modalPhucHoi','modalThemChu','modalSuaChu','modalThemTho','modalSuaTho','modalThemMau','modalSuaMau','modalKhoMau','modalThemMauSan','modalSuaMauSan','modalDKMauSan','modalNeoMauSan','modalDauKy','moNhanNhanh','doDongDon','confirmDongDon','confirmHuyDon','confirmTraLai','confirmTraHet','confirmXoaDon','confirmXoaHanDon','kmChot','mcOpen','exportModal','hoiLanTruyen','moKetNoiDamMay','openSoKeToan','askDao','ltDetail','modalSoRieng','modalLaiDon','modalLaiLichSu','modalChiPhiXong','modalThemMucCoDinh','modalLo','modalLaiLo','modalChiPhiLo','modalNgayNghiBao','modalDoiMocBao','modalChamCong','modalKet','modalNapQuyChi','modalTraQuyChi','modalQuyChiTiet','modalDieuChinhQuy','modalKhoanReadOnly','modalSrCat','nvXong','modalTaoNguoc','modalNhapNguoc','modalDanhMuc','modalChonCD','modalNhomForm','modalCdForm'];
+const _NAV_FRAMES=['modalDon','modalTaoDon','modalGiaoViec','modalNhanVe','modalChamGio','modalChiPhiDon','modalGiaoXe','modalTienDen','modalXinCham','modalChamVe','modalThao','modalGiaoTP','modalChuHang','modalThuChuHang','modalThuTien','modalSuaKhoan','modalNoXau','modalChiPhi','modalRutVon','modalBoVon','modalGhiBoSung','modalGhiTien','modalSoCong','modalChotLuong','modalSoCongTho','modalChotSo','modalThoChiTiet','modalThoThuong','modalNangSuatXep','modalNSChiTiet','modalThietLapThuong','modalThuongCT','modalKhoThuong','modalThemMauThuong','modalSuaMauThuong','modalThietLapMucTieu','modalMucTieuCT','modalTraThuongKy','modalLoTrinhThuong','modalTraLuong','modalUng','modalPhatSinhTho','modalSuaPhatSinh','modalSuaDonLS','modalSuaDon','modalOp','modalChonChuThu','modalCaiDat','modalPhucHoi','modalThemChu','modalSuaChu','modalThemTho','modalSuaTho','modalThemMau','modalSuaMau','modalKhoMau','modalThemMauSan','modalSuaMauSan','modalDKMauSan','modalNeoMauSan','modalDauKy','moNhanNhanh','doDongDon','confirmDongDon','confirmHuyDon','confirmTraLai','confirmTraHet','confirmXoaDon','confirmXoaHanDon','kmChot','mcOpen','exportModal','hoiLanTruyen','moKetNoiDamMay','openSoKeToan','askDao','ltDetail','modalSoRieng','modalLaiDon','modalLaiLichSu','modalChiPhiXong','modalThemMucCoDinh','modalMucSoRieng','modalLo','modalLaiLo','modalChiPhiLo','modalNgayNghiBao','modalDoiMocBao','modalChamCong','modalKet','modalNapQuyChi','modalTraQuyChi','modalQuyChiTiet','modalDieuChinhQuy','modalKhoanReadOnly','modalSrCat','nvXong','modalTaoNguoc','modalNhapNguoc','modalDanhMuc','modalChonCD','modalNhomForm','modalCdForm'];
 function _installNavFrames(){_NAV_FRAMES.forEach(name=>{const orig=window[name];
   if(typeof orig!=='function'||orig._wrapped)return;
   const w=function(){const a=Array.prototype.slice.call(arguments);_frame(name,a);return orig.apply(this,a);};
@@ -7209,7 +7245,7 @@ const EDIT_FNS=new Set([
  'modalThietLapThuong','modalThuongCT','ctToggle','ctXoa','submitThuongCT','ctPickMau','modalKhoThuong','modalThemMauThuong','modalSuaMauThuong','submitMauThuong','xoaMauThuong','mtuPickGoal','themChiSoTheoDoi','modalThietLapMucTieu','modalMucTieuCT','mtXoa','submitMucTieuCT','mtChup','chupVachChuan','modalTraThuongKy','traThuongTho','doTraThuong','traThuongTatCa',
  // mẫu / mục cố định
  'modalThemMau','modalSuaMau','submitMau','doXoaMau','modalThemMauSan','modalSuaMauSan','submitMauSan','doXoaMauSan','mauXoaAnh',
- 'modalThemMucCoDinh','submitMucCoDinh','xoaMucCoDinhUI',
+ 'modalThemMucCoDinh','submitMucCoDinh','xoaMucCoDinhUI','srLuuMuc','modalMucSoRieng','submitMucSoRieng',
  // quỹ / vốn / điều chỉnh / đầu kỳ
  'modalNapQuyChi','submitNapQuyChi','modalTraQuyChi','submitTraQuyChi','modalDieuChinhQuy','submitDieuChinhQuy','modalRutVon','submitRutVon','submitBoVon','modalDauKy','submitDauKy',
  // chốt sổ / khóa kỳ / nợ xấu / sửa khoản
