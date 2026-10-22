@@ -5957,8 +5957,8 @@ function srSectionHtml(thoId){
     ${kvTap('chi','Tiền ra (chi)',fmt(chi),'money-neg')}
     ${psTot>0?kvTap('ps','<span style="color:var(--ink-3)">Xưởng lo cơm·hỗ trợ</span>',fmt(psTot),'','<br><small style="color:var(--ink-3)">không tính vào còn lại</small>'):''}</div>`;
   h+=`<div class="act-grid" style="margin:0 10px 10px">
-      <button class="btn btn-sage btn-sm" onclick="_srLoai='thu';modalSoRieng('${thoId}',null)">📥 Thu ngoài</button>
-      <button class="btn btn-primary btn-sm" onclick="_srLoai='chi';modalSoRieng('${thoId}',null)">📤 Chi ngoài</button></div>`;
+      <button class="btn btn-sage btn-sm" onclick="srMoNhap('thu','${thoId}')">📥 Thu ngoài</button>
+      <button class="btn btn-primary btn-sm" onclick="srMoNhap('chi','${thoId}')">📤 Chi ngoài</button></div>`;
   const CAP=80; const shown=ky==='all'?rows.slice(0,CAP):rows;
   h+=(rows.length?shown.map(srRowHtml).join('')
     :`<div class="divider-note" style="padding:14px">${ky==='all'?'Chưa có khoản nào.':'Chưa có khoản nào trong kỳ này.'}</div>`);
@@ -5983,9 +5983,9 @@ function modalSrCat(thoId,cat){
   }
   let title,list,tot,totCls,addBtn='';
   if(cat==='thu'){title='Tiền vào (thu)';list=D.rowsTU.concat(D.rowsSR.filter(r=>r.sign>0)).sort((a,b)=>b.ngay-a.ngay);tot=D.thu;totCls='money-pos';
-    addBtn=`<button class="btn btn-sage btn-sm" style="width:100%;margin-top:4px" onclick="_srLoai='thu';modalSoRieng('${thoId}',null)">📥 Thêm thu ngoài</button>`;}
+    addBtn=`<button class="btn btn-sage btn-sm" style="width:100%;margin-top:4px" onclick="srMoNhap('thu','${thoId}')">📥 Thêm thu ngoài</button>`;}
   else if(cat==='chi'){title='Tiền ra (chi)';list=D.rowsSR.filter(r=>r.sign<0).sort((a,b)=>b.ngay-a.ngay);tot=D.chi;totCls='money-neg';
-    addBtn=`<button class="btn btn-primary btn-sm" style="width:100%;margin-top:4px" onclick="_srLoai='chi';modalSoRieng('${thoId}',null)">📤 Thêm chi ngoài</button>`;}
+    addBtn=`<button class="btn btn-primary btn-sm" style="width:100%;margin-top:4px" onclick="srMoNhap('chi','${thoId}')">📤 Thêm chi ngoài</button>`;}
   else if(cat==='ps'){title='Xưởng lo cơm·hỗ trợ';list=D.rowsPS.slice().sort((a,b)=>b.ngay-a.ngay);tot=D.psTot;totCls='';
     addBtn=`<button class="btn btn-ghost btn-sm" style="width:100%;margin-top:4px" onclick="modalPhatSinhTho('${thoId}')">🍚 Thêm tiền phát sinh</button>`;}
   else return;
@@ -6052,13 +6052,20 @@ function submitMucSoRieng(){const loai='sr_'+_srLoai;
     m.ten=ten;m.soTien=+(r.querySelector('.msr_tien').value.replace(/[^\d]/g,''))||0;});
   DB.settings.mucCoDinh=all.filter(m=>m.loai!==loai||m.ten);
   Store.save();_sheetDirty=false;closeSheet();toast('Đã lưu mục nhanh.');}
-function modalSoRieng(thoId,id,defNgay){
+/* Mở form Thu/Chi ngoài theo NGÀY ĐANG XEM trong sổ riêng: xem Ngày → đúng ngày đó;
+   Tuần/Tháng/Chọn ngày → hôm nay nếu nằm trong khoảng, không thì ngày cuối khoảng. */
+function srNgayXem(){const P=perRange(_srKy||'thang',_srRef);const t=now();
+  if(!isFinite(P.from)||!isFinite(P.to)||(t>=P.from&&t<=P.to))return null;
+  const d=new Date(_srKy==='ngay'?P.from:P.to),p=n=>String(n).padStart(2,'0');
+  return d.getFullYear()+'-'+p(d.getMonth()+1)+'-'+p(d.getDate());}
+function srMoNhap(l,thoId){_srLoai=l;modalSoRieng(thoId,null,undefined,srNgayXem());}
+function modalSoRieng(thoId,id,defNgay,ngayXem){
   _srTho=thoId||null; _srId=id||null;
   const t=getTho(thoId);
   const r=id?srList().find(x=>x.id===id):null;
   const tien=r?r.soTien:''; const dg=r?(r.dienGiai||''):'';
   if(!r&&defNgay)defNgay=gbsCtxNgay(); /* mở từ menu Ghi khoản tiền → luôn theo ngày chung đang chọn */
-  const ngay=r?new Date(r.thoiDiem):(defNgay?new Date(defNgay+'T12:00:00'):new Date());
+  const ngay=r?new Date(r.thoiDiem):(ngayXem?new Date(ngayXem+'T12:00:00'):defNgay?new Date(defNgay+'T12:00:00'):new Date());
   const p=n=>String(n).padStart(2,'0');
   const ngayStr=ngay.getFullYear()+'-'+p(ngay.getMonth()+1)+'-'+p(ngay.getDate());
   const maxNgay=ngayStr>kmToday()?ngayStr:kmToday();
