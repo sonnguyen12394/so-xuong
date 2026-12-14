@@ -7080,8 +7080,10 @@ async function cloudGetSession(){try{const {data}=await Cloud.sb.auth.getSession
 async function boot(){
   if(!cloudConfigured()){bootData();return;}
   if(!cloudInit()){bootData();toast('Chưa nối được đám mây — đang chạy trên máy này.',true);return;}
+  const laKhoiPhuc=/type=recovery/.test(location.hash||'');
   const sess=await cloudGetSession();
   if(!sess){showLogin();return;}
+  if(laKhoiPhuc){Cloud.user=sess.user;showDoiMK(false);return;}
   Cloud.user=sess.user;await afterLogin();}
 
 async function cloudFetch(){const {data,error}=await Cloud.sb.from('soxuong').select('data,updated_at').eq('id','main').maybeSingle();if(error)throw error;return data;}
@@ -7145,7 +7147,35 @@ function showLogin(msg){showGate(
   '<input id="lg_email" type="email" placeholder="Email" autocomplete="username">'+
   '<input id="lg_pass" type="password" placeholder="Mật khẩu" autocomplete="current-password">'+
   '<button class="gate-btn" onclick="doLogin()">Đăng nhập</button>'+
+  '<button class="gate-link" onclick="doQuenMK()">Quên mật khẩu?</button>'+
   '<button class="gate-link" onclick="showConfigGate()">Đổi kết nối đám mây</button></div>');}
+
+/* ---------- quên / đổi mật khẩu ---------- */
+async function doQuenMK(){const email=((el('lg_email')||{}).value||'').trim();
+  if(!email){showLogin('Nhập email trước, rồi bấm "Quên mật khẩu?".');return;}
+  showGate('<div class="gate-card"><div class="gate-logo">🧵</div><div class="gate-title">Đang gửi thư…</div></div>');
+  try{const {error}=await Cloud.sb.auth.resetPasswordForEmail(email,{redirectTo:location.origin+location.pathname});
+    if(error){showLogin('Chưa gửi được thư: '+(error.message||'lỗi')+'. Thử lại sau ít phút.');return;}
+    showLogin('Đã gửi thư đến '+email+'. Mở Gmail (xem cả Spam), bấm link trong thư để đặt mật khẩu mới.');
+  }catch(e){showLogin('Không kết nối được. Kiểm tra mạng rồi thử lại.');}}
+function showDoiMK(tuCaiDat){window._doiMKCaiDat=!!tuCaiDat;if(tuCaiDat)closeSheet();showGate(
+  '<div class="gate-card"><div class="gate-logo">🔑</div><div class="gate-title">Đặt mật khẩu mới</div>'+
+  '<div class="gate-sub">Ít nhất 6 ký tự. Nhập 2 lần giống nhau.</div><div id="mk_err" class="gate-err" style="display:none"></div>'+
+  '<input id="mk_1" type="password" placeholder="Mật khẩu mới" autocomplete="new-password">'+
+  '<input id="mk_2" type="password" placeholder="Nhập lại mật khẩu mới" autocomplete="new-password">'+
+  '<button class="gate-btn" onclick="doDoiMK()">Lưu mật khẩu</button>'+
+  (tuCaiDat?'<button class="gate-link" onclick="hideGate()">‹ Thôi</button>':'')+'</div>');}
+async function doDoiMK(){const a=((el('mk_1')||{}).value||''),b=((el('mk_2')||{}).value||'');const er=el('mk_err');
+  const bao=m=>{if(er){er.textContent=m;er.style.display='block';}};
+  if(a.length<6){bao('Mật khẩu cần ít nhất 6 ký tự.');return;}
+  if(a!==b){bao('Hai lần nhập chưa giống nhau.');return;}
+  try{const {data,error}=await Cloud.sb.auth.updateUser({password:a});
+    if(error){bao('Chưa đổi được: '+(error.message||'lỗi'));return;}
+    if(location.hash)history.replaceState(null,'',location.pathname+location.search);
+    toast('Đã đổi mật khẩu.');
+    if(window._doiMKCaiDat){hideGate();return;}
+    Cloud.user=(data&&data.user)||Cloud.user;await afterLogin();
+  }catch(e){bao('Không kết nối được. Kiểm tra mạng rồi thử lại.');}}
 
 async function doLogin(){const email=((el('lg_email')||{}).value||'').trim();const pass=((el('lg_pass')||{}).value||'');
   if(!email||!pass){showLogin('Nhập email và mật khẩu.');return;}
@@ -7184,6 +7214,7 @@ function moKetNoiDamMay(){const c=cloudCfg()||{};const daNoi=cloudOn();
     '<button class="btn btn-primary" style="width:100%" onclick="luuKetNoiSheet()">'+(daNoi?'Lưu lại':'Kết nối & đăng nhập')+'</button>';
   if(daNoi){h+='<div style="height:12px"></div><div class="kv"><div class="k">Đang đăng nhập</div><div class="v">'+((Cloud.user&&Cloud.user.email)||'')+'</div></div>'+
     '<div style="height:8px"></div><button class="btn btn-ghost" style="width:100%" onclick="cloudSyncNow()">🔄 Đồng bộ ngay</button>'+
+    '<div style="height:8px"></div><button class="btn btn-ghost" style="width:100%" onclick="showDoiMK(true)">🔑 Đổi mật khẩu đăng nhập</button>'+
     '<div style="height:8px"></div><button class="btn btn-danger" style="width:100%" onclick="cloudLogout()">Đăng xuất</button>';}
   h+='<div style="height:8px"></div><button class="btn btn-ghost" style="width:100%" onclick="ngatKetNoi()">Ngắt đám mây (về máy lẻ)</button>';
   openSheet('Đồng bộ đám mây',h);}
@@ -7264,7 +7295,7 @@ const EDIT_FNS=new Set([
  // sao lưu / phục hồi / xóa / hoàn tác
  'taiSaoLuu','phucHoiText','modalPhucHoi','hoiPhucNgay','hoanTacGanNhat','doHoanTac','doHoiPhuc','resetData','resetTrong','xoaSoRieng','submitSoRieng','boXoaTam','undoTuToast',
  // đám mây (ghi đè dữ liệu)
- 'cloudForcePush','cloudReloadNow','cloudLogout','ngatKetNoi','moKetNoiDamMay','luuKetNoiSheet','luuKetNoiGate','showConfigGate','showLogin','doLogin'
+ 'cloudForcePush','cloudReloadNow','cloudLogout','ngatKetNoi','moKetNoiDamMay','luuKetNoiSheet','luuKetNoiGate','showConfigGate'
 ]);
 function _edFnOf(node){const oc=node&&node.getAttribute&&node.getAttribute('onclick');if(!oc)return null;const m=(''+oc).match(/^\s*([A-Za-z_$][\w$]*)\s*\(/);return m?m[1]:null;}
 document.addEventListener('click',function(e){
